@@ -3,9 +3,7 @@
 #include "quantum.h"
 #include "qp.h"
 #include "split_util.h"
-
-extern void wedding_set_days_remaining(uint16_t days);
-extern void wedding_refresh_display(void);
+#include "../rob_display/wedding_display.h"
 
 #ifndef LCD_OFFSET_X
 #    define LCD_OFFSET_X 52

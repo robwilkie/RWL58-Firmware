@@ -12,6 +12,7 @@
 #include "backlight/backlight.h"
 #include "graphics/wedding_rings.qgf.h"
 #include "rob_protocol/rob_protocol.h"
+#include "rob_display/wedding_display.h"
 
 #define WPM_CHART_WIDTH 135
 #define WPM_CHART_HEIGHT 70
