@@ -43,6 +43,14 @@ static hsv_t last_hsv = {0, 0, 255};
 
 static deferred_token display_task_token __attribute__((used));
 
+static bool is_wedding_display(void) {
+    return is_keyboard_left();
+}
+
+static bool is_status_display(void) {
+    return !is_keyboard_left();
+}
+
 //----------------------------------------------------------
 // RGB Matrix naming
 #undef RGB_MATRIX_EFFECT
@@ -348,12 +356,12 @@ __attribute__((weak)) bool display_init_user(void) {
 }
 
 void display_ui_init(void) {
-    if (is_keyboard_left()) {
+    if (is_wedding_display()) {
+        wedding_display_init();
+    } else {
         wpm_layer_display_init();
         draw_bl_text(true);
-    } else {
-		wedding_display_init();
-	}
+    }
 }
 
 __attribute__((weak)) painter_rotation_t get_display_rotation(void) {
@@ -428,7 +436,7 @@ void display_task_kb(void) {
 
     static uint32_t timer = 0;
 
-    if (is_keyboard_left()) {
+    if (is_status_display()) {
         if (timer_elapsed(timer) > 100) {
             static uint32_t lastwpm = 0;
             static uint32_t currwpm = 0;
