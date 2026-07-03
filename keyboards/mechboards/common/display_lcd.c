@@ -11,13 +11,17 @@
 #include "rgb_matrix.h"
 #include "backlight/backlight.h"
 #include "graphics/wedding_rings.qgf.h"
+#include "rob_protocol/rob_protocol.h"
 
 #define WPM_CHART_WIDTH 135
 #define WPM_CHART_HEIGHT 70
 
 #define LCD_HEIGHT 240
 #define LCD_WIDTH 135
-static uint16_t wedding_days_remaining = 141;
+static uint16_t wedding_days_remaining = 127;
+void wedding_set_days_remaining(uint16_t days) {
+    wedding_days_remaining = days;
+}
 
 #ifndef LCD_OFFSET_X
 #    define LCD_OFFSET_X 52
@@ -311,6 +315,11 @@ void wedding_display_init(void) {
     drawtext_centered_recolor(surface, 0, 218, 135, pixellari_18, "07 NOV 2026", 247, 56, 242, 0, 0, 0);
 }
 
+void wedding_refresh_display(void) {
+    wedding_display_init();
+    qp_surface_draw(surface, lcd, LCD_OFFSET_X, LCD_OFFSET_Y, false);
+}
+
 void rgb_bl_display_init(void) {
     clear_display();
     draw_rgb_text(true);
@@ -380,14 +389,7 @@ __attribute__((weak)) bool display_task_user(void) {
     return true;
 }
 void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
-    if (length >= 3 && data[0] == 'W') {
-        wedding_days_remaining = ((uint16_t)data[1] << 8) | data[2];
-
-        if (!is_keyboard_left()) {
-            wedding_display_init();
-            qp_surface_draw(surface, lcd, 52, 40, false);
-        }
-    }
+    rob_protocol_receive(data, length);
 }
 void display_task_kb(void) {
     if (!display_task_user()) {
