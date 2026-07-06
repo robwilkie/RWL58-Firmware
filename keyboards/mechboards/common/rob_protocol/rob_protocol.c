@@ -28,7 +28,7 @@ void rob_protocol_receive(uint8_t *data, uint8_t length) {
 
             wedding_set_days_remaining(((uint16_t)data[1] << 8) | data[2]);
 
-            if (!is_keyboard_left()) {
+			if (is_keyboard_left()) {
 				wedding_refresh_display();
 			}
             break;
