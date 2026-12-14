@@ -2,7 +2,10 @@ QUANTUM_PAINTER_DRIVERS += st7789_spi
 QUANTUM_PAINTER_DRIVERS += surface
 
 SRC += keyboards/mechboards/common/split_matrix_add_enc.c
-SRC += keyboards/mechboards/common/graphics/wedding_rings.qgf.c
-SRC += keyboards/mechboards/common/rob_protocol/rob_protocol.c
+
+ifeq ($(strip $(KEYMAP)),vial)
+    OPT_DEFS += -DRWL58_KEY_GUIDE_ENABLE
+    SRC += keyboards/mechboards/common/rob_display/key_guide.c
+endif
 
 RAW_ENABLE = yes

@@ -10,19 +10,15 @@
 #include "lib/lib8tion/lib8tion.h"
 #include "rgb_matrix.h"
 #include "backlight/backlight.h"
-#include "graphics/wedding_rings.qgf.h"
-#include "rob_protocol/rob_protocol.h"
-#include "rob_display/wedding_display.h"
+#ifdef RWL58_KEY_GUIDE_ENABLE
+#    include "rob_display/key_guide.h"
+#endif
 
 #define WPM_CHART_WIDTH 135
 #define WPM_CHART_HEIGHT 70
 
 #define LCD_HEIGHT 240
 #define LCD_WIDTH 135
-static uint16_t wedding_days_remaining = 127;
-void wedding_set_days_remaining(uint16_t days) {
-    wedding_days_remaining = days;
-}
 
 #ifndef LCD_OFFSET_X
 #    define LCD_OFFSET_X 52
@@ -42,10 +38,6 @@ static hsv_t ui_hsv = {129, 189, 181};
 static hsv_t last_hsv = {0, 0, 255};
 
 static deferred_token display_task_token __attribute__((used));
-
-static bool is_wedding_display(void) {
-    return is_keyboard_left();
-}
 
 static bool is_status_display(void) {
     return !is_keyboard_left();
@@ -285,50 +277,6 @@ void draw_bl_text(bool init) {
     draw_bar(get_backlight_level(), BACKLIGHT_LEVELS, 45, 220, LCD_WIDTH - 1 - 45, pixellari_18->line_height);
 }
 
-void draw_pixel_heart(uint8_t x, uint8_t y) {
-    qp_rect(surface, x + 2, y, x + 5, y + 3, 0, 255, 255, true);
-    qp_rect(surface, x + 8, y, x + 11, y + 3, 0, 255, 255, true);
-    qp_rect(surface, x, y + 3, x + 13, y + 7, 0, 255, 255, true);
-    qp_rect(surface, x + 2, y + 8, x + 11, y + 10, 0, 255, 255, true);
-    qp_rect(surface, x + 4, y + 11, x + 9, y + 13, 0, 255, 255, true);
-    qp_rect(surface, x + 6, y + 14, x + 7, y + 15, 0, 255, 255, true);
-}
-
-void draw_wedding_rings(void) {
-    painter_image_handle_t rings = qp_load_image_mem(gfx_wedding_rings);
-
-    if (rings) {
-        qp_drawimage(surface, 27, 10, rings);
-    }
-}
-
-void wedding_display_init(void) {
-    char buffer[32] = {0};
-
-    clear_display();
-
-    draw_wedding_rings();
-
-    drawtext_centered(surface, 0, 78, 135, pixellari_18, "DAYS UNTIL");
-    drawtext_centered(surface, 0, 100, 135, pixellari_18, "I DO");
-
-	snprintf(buffer, sizeof(buffer), "%d", wedding_days_remaining);
-    drawtext_centered_recolor(surface, 0, 128, 135, pixellari_24, buffer, 247, 56, 242, 0, 0, 0);
-
-    drawtext_centered(surface, 0, 154, 135, pixellari_18, "DAYS");
-
-    draw_pixel_heart(20, 188);
-    drawtext_centered(surface, 0, 185, 135, pixellari_24, "K & R");
-    draw_pixel_heart(101, 188);
-
-    drawtext_centered_recolor(surface, 0, 218, 135, pixellari_18, "07 NOV 2026", 247, 56, 242, 0, 0, 0);
-}
-
-void wedding_refresh_display(void) {
-    wedding_display_init();
-    qp_surface_draw(surface, lcd, LCD_OFFSET_X, LCD_OFFSET_Y, false);
-}
-
 void rgb_bl_display_init(void) {
     clear_display();
     draw_rgb_text(true);
@@ -356,11 +304,15 @@ __attribute__((weak)) bool display_init_user(void) {
 }
 
 void display_ui_init(void) {
-    if (is_wedding_display()) {
-        wedding_display_init();
-    } else {
+    if (is_status_display()) {
         wpm_layer_display_init();
         draw_bl_text(true);
+    } else {
+#ifdef RWL58_KEY_GUIDE_ENABLE
+        rwl58_draw_key_guide(true);
+#else
+        rgb_bl_display_init();
+#endif
     }
 }
 
@@ -397,9 +349,7 @@ void display_init_kb(void) {
 __attribute__((weak)) bool display_task_user(void) {
     return true;
 }
-void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
-    rob_protocol_receive(data, length);
-}
+
 void display_task_kb(void) {
     if (!display_task_user()) {
         return;
@@ -469,8 +419,21 @@ void display_task_kb(void) {
 		}
 
     } else {
-		// Wedding screen is static for now.
-	}
+#ifdef RWL58_KEY_GUIDE_ENABLE
+        rwl58_draw_key_guide(false);
+#else
+        static uint64_t last_rgb = 0;
+        static uint8_t  last_bl  = 0;
+        if (rgb_matrix_config.raw != last_rgb) {
+            last_rgb = rgb_matrix_config.raw;
+            draw_rgb_text(false);
+        }
+        if (get_backlight_level() != last_bl) {
+            last_bl = get_backlight_level();
+            draw_bl_text(false);
+        }
+#endif
+    }
 
     qp_surface_draw(surface, lcd, 52, 40, false);
 }
