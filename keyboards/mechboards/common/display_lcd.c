@@ -358,6 +358,46 @@ __attribute__((weak)) bool display_task_user(void) {
     return true;
 }
 
+#ifdef RWL58_KEY_GUIDE_ENABLE
+static volatile bool lcd_wake_pending;
+
+// ChibiOS may call this from an interrupt. Leave PWM work to the LCD task.
+void suspend_wakeup_init_user(void) {
+    lcd_wake_pending = true;
+}
+#endif
+
+static void update_lcd_backlight(void) {
+    static uint8_t normal_level;
+    static bool    dimmed;
+
+#ifdef RWL58_KEY_GUIDE_ENABLE
+    if (lcd_wake_pending) {
+        lcd_wake_pending = false;
+        if (normal_level != 0) {
+            backlight_level_noeeprom(normal_level);
+        }
+        dimmed = false;
+    }
+#endif
+
+    // A temporary dim changes QMK's RAM level. Never sample it as the normal level.
+    const uint32_t idle_ms = last_input_activity_elapsed();
+    if (dimmed) {
+        if (idle_ms <= 150000) {
+            backlight_level_noeeprom(normal_level);
+            dimmed = false;
+        }
+        return;
+    }
+
+    normal_level = is_backlight_enabled() ? get_backlight_level() : 0;
+    if (idle_ms > 150000 && idle_ms < QUANTUM_PAINTER_DISPLAY_TIMEOUT && normal_level > 1) {
+        backlight_level_noeeprom(normal_level / 2);
+        dimmed = true;
+    }
+}
+
 void display_task_kb(void) {
     if (!display_task_user()) {
         return;
@@ -371,25 +411,7 @@ void display_task_kb(void) {
     }
 
     if (is_keyboard_master()) {
-        static uint8_t last_bl = 255;
-
-		uint32_t idle_time = last_input_activity_elapsed();
-
-		if (idle_time > QUANTUM_PAINTER_DISPLAY_TIMEOUT) {
-			if (last_bl == 255) {
-				last_bl = get_backlight_level();
-			}
-		} else if (idle_time > 150000) {
-			if (last_bl == 255) {
-				last_bl = get_backlight_level();
-			}
-			backlight_level_noeeprom(last_bl / 2);
-		} else {
-			if (last_bl != 255) {
-				backlight_level_noeeprom(last_bl);
-			}
-			last_bl = 255;
-		}
+        update_lcd_backlight();
     }
 
     static uint32_t timer = 0;
