@@ -87,3 +87,42 @@ void keyboard_post_init_user(void) {
     // on each controller, leaving saved edits alone on ordinary reconnects.
     eeconfig_update_rgb_matrix_default();
 }
+
+#ifdef RGB_MATRIX_ENABLE
+// Run on the existing display tick. QMK synchronises the USB half's HSV.
+static void update_idle_rgb(void) {
+    static bool    dimmed;
+    static uint8_t normal_value;
+    static uint8_t dim_value;
+
+    if (!is_keyboard_master() || !rgb_matrix_is_enabled() || rgb_matrix_get_suspend_state()) {
+        return;
+    }
+
+    const uint32_t idle_ms = last_input_activity_elapsed();
+    const uint8_t  value   = rgb_matrix_get_val();
+    if (dimmed) {
+        if (value != dim_value) {
+            // A brightness adjustment in Vial takes precedence over our saved level.
+            dimmed = false;
+        } else if (idle_ms < RWL58_RGB_DIM_MS) {
+            rgb_matrix_sethsv_noeeprom(rgb_matrix_get_hue(), rgb_matrix_get_sat(), normal_value);
+            dimmed = false;
+        }
+        return;
+    }
+
+    if (idle_ms >= RWL58_RGB_DIM_MS && idle_ms < RGB_MATRIX_TIMEOUT && value > 1) {
+        normal_value = value;
+        dim_value    = (value + 3u) / 4u;
+        rgb_matrix_sethsv_noeeprom(rgb_matrix_get_hue(), rgb_matrix_get_sat(), dim_value);
+        dimmed = true;
+    }
+}
+
+// Returning true keeps the existing LCD task running on both halves.
+bool display_task_user(void) {
+    update_idle_rgb();
+    return true;
+}
+#endif
