@@ -39,8 +39,15 @@ static hsv_t last_hsv = {0, 0, 255};
 
 static deferred_token display_task_token __attribute__((used));
 
-static bool is_status_display(void) {
+static bool showing_status;
+
+static bool should_show_status(void) {
+#ifdef RWL58_KEY_GUIDE_ENABLE
+    // Keep the live guide on the USB half, where modifiers and host LEDs are available.
+    return !is_keyboard_master();
+#else
     return !is_keyboard_left();
+#endif
 }
 
 //----------------------------------------------------------
@@ -304,7 +311,8 @@ __attribute__((weak)) bool display_init_user(void) {
 }
 
 void display_ui_init(void) {
-    if (is_status_display()) {
+    showing_status = should_show_status();
+    if (showing_status) {
         wpm_layer_display_init();
         draw_bl_text(true);
     } else {
@@ -355,7 +363,7 @@ void display_task_kb(void) {
         return;
     }
 
-    if (last_hsv.h != rgb_matrix_get_hue() || last_hsv.s != rgb_matrix_get_sat()) {
+    if (showing_status != should_show_status() || last_hsv.h != rgb_matrix_get_hue() || last_hsv.s != rgb_matrix_get_sat()) {
         last_hsv.h = rgb_matrix_get_hue();
         last_hsv.s = rgb_matrix_get_sat();
         ui_hsv      = last_hsv;
@@ -386,7 +394,7 @@ void display_task_kb(void) {
 
     static uint32_t timer = 0;
 
-    if (is_status_display()) {
+    if (showing_status) {
         if (timer_elapsed(timer) > 100) {
             static uint32_t lastwpm = 0;
             static uint32_t currwpm = 0;

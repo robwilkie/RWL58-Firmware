@@ -184,31 +184,16 @@ static void draw_page(uint8_t page) {
 }
 
 void rwl58_draw_key_guide(bool force) {
-    static bool    ready, last_master, last_caps;
+    static bool    ready, last_caps;
     static uint8_t last_page, last_mods;
     if (!surface || !pixellari_18 || !pixellari_24) {
-        return;
-    }
-
-    bool master = is_keyboard_master();
-    bool reset  = force || !ready || master != last_master;
-    ready       = true;
-    last_master = master;
-    // Only the USB half has authoritative host LEDs, modifiers and Vial layout.
-    if (!master) {
-        if (reset) {
-            box(0, 0, GUIDE_WIDTH, GUIDE_HEIGHT, black);
-            label(0,  80, GUIDE_WIDTH, pixellari_18, "For live keys", white, black);
-            label(0, 111, GUIDE_WIDTH, pixellari_18, "connect USB", white, black);
-            label(0, 142, GUIDE_WIDTH, pixellari_18, "on the left", aqua, black);
-        }
         return;
     }
 
     uint8_t page   = get_highest_layer(layer_state | default_layer_state);
     bool    caps   = host_keyboard_led_state().caps_lock;
     uint8_t mods   = get_mods();
-    bool    redraw = reset || page != last_page;
+    bool    redraw = force || !ready || page != last_page;
     if (redraw) {
         box(0, 0, GUIDE_WIDTH, GUIDE_HEIGHT, black);
         draw_page(page);
@@ -220,6 +205,7 @@ void rwl58_draw_key_guide(bool force) {
         draw_modifiers(mods);
     }
 
+    ready     = true;
     last_page = page;
     last_caps = caps;
     last_mods = mods;
