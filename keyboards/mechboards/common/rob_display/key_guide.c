@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Lily58 Pro R2G, 135 x 240 portrait. No key events or EEPROM writes.
+// Lily58 Pro R2G, 135 x 240 portrait. No key remapping or EEPROM writes.
 #include "quantum.h"
 #include "util.h"
 #include "key_guide.h"
@@ -63,9 +63,62 @@ static void draw_modifiers(uint8_t mods) {
     modifier(70, 100, "Win",   mods & MOD_MASK_GUI);
 }
 
-static void hint(int y, const char *key, const char *action) {
-    label(2,  y,  57, pixellari_18, key,    aqua,  black);
-    label(61, y,  73, pixellari_18, action, white, black);
+// Physical matrix only. Latch taps between frames without retaining text or keycodes.
+_Static_assert(MATRIX_ROWS == 10 && MATRIX_COLS == 6, "Expected Lily58 R2G matrix");
+static matrix_row_t seen[MATRIX_ROWS];
+
+void housekeeping_task_user(void) {
+    if (!is_keyboard_master()) {
+        return;
+    }
+    for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
+        seen[row] |= matrix_get_row(row);
+    }
+}
+
+// Column zero is the innermost switch on the left and outermost on the right.
+// Use offsets from the outside edge so both halves share the same geometry.
+static void draw_mini_key(uint8_t row, uint8_t col, uint8_t intensity) {
+    static const uint8_t stagger[] = {6, 5, 2, 0, 2, 3};
+    static const uint8_t extra_x[] = {54, 25, 33, 42, 54, 54};
+    static const uint8_t extra_y[] = {180, 215, 215, 216, 216, 198};
+    const bool right = row >= 5;
+    const uint8_t index = right ? col : 5 - col;
+    const uint8_t local_row = row % 5;
+    const bool extra = local_row == 4;
+    const bool encoder = extra && index == 0;
+    const int x_offset = extra ? extra_x[index] : 4 + (index * 84 + 5) / 10;
+    const int x = right ? GUIDE_WIDTH - 7 - x_offset : x_offset;
+    const int y = extra ? extra_y[index] : 165 + local_row * 12 + stagger[index];
+    const int h = encoder ? 7 : 10;
+    const int corner = encoder ? 2 : 1;
+    const ink_t outline = {144, 100, 110};
+    ink_t colour = intensity ? aqua : outline;
+    if (intensity) {
+        colour.v = 42 + 39 * intensity;
+    }
+    box(x + corner, y, 7 - 2 * corner, h, colour);
+    box(x, y + corner, 7, h - 2 * corner, colour);
+    if (!intensity) {
+        box(x + 1, y + 1, 5, h - 2, panel);
+    }
+}
+
+static void draw_mini_keyboard(bool force) {
+    static uint8_t glow[MATRIX_ROWS][MATRIX_COLS];
+    for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
+        const matrix_row_t active = seen[row] | matrix_get_row(row);
+        seen[row] = 0;
+        for (uint8_t col = 0; col < MATRIX_COLS; ++col) {
+            const uint8_t previous = glow[row][col];
+            // Five 30 ms frames of afterglow. Clear old trails on a page change.
+            const uint8_t next = (active & (1u << col)) ? 5 : (!force && previous ? previous - 1 : 0);
+            if (force || next != previous) {
+                draw_mini_key(row, col, next);
+                glow[row][col] = next;
+            }
+        }
+    }
 }
 
 // These are physical QWERTY positions in the R2G matrix, not positions in
@@ -149,9 +202,6 @@ static void draw_page(uint8_t page) {
     switch (page) {
         case BASE_PAGE:
             box(4, 152, 127, 1, panel);
-            hint(162, "LEFT",  "Nav");
-            hint(188, "RIGHT", "F1-F12");
-            hint(214, "BOTH",  "Caps");
             break;
         case NAV_PAGE:
             layer_title("NAV");
@@ -203,6 +253,15 @@ void rwl58_draw_key_guide(bool force) {
     }
     if (page == BASE_PAGE && (redraw || mods != last_mods)) {
         draw_modifiers(mods);
+    }
+
+    if (page == BASE_PAGE) {
+        draw_mini_keyboard(redraw);
+    } else {
+        // Layer guides own this space. Do not replay their keys on return.
+        for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
+            seen[row] = 0;
+        }
     }
 
     ready     = true;

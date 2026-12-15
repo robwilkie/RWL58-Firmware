@@ -292,6 +292,12 @@ void rgb_bl_display_init(void) {
 
 uint32_t display_task_callback(uint32_t trigger_time, void *cb_arg) {
     display_task_kb();
+#ifdef RWL58_KEY_GUIDE_ENABLE
+    // Only the live keyboard needs faster refresh. Keep the WPM graph at its existing cadence.
+    if (!showing_status && last_input_activity_elapsed() < 350) {
+        return 30;
+    }
+#endif
     return 100;
 }
 
