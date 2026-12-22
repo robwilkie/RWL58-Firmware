@@ -12,6 +12,7 @@
 #include "backlight/backlight.h"
 #ifdef RWL58_KEY_GUIDE_ENABLE
 #    include "rob_display/key_guide.h"
+#    include "rob_display/dashboard.h"
 #endif
 
 #define WPM_CHART_WIDTH 135
@@ -319,8 +320,12 @@ __attribute__((weak)) bool display_init_user(void) {
 void display_ui_init(void) {
     showing_status = should_show_status();
     if (showing_status) {
+#ifdef RWL58_KEY_GUIDE_ENABLE
+        rwl58_draw_dashboard(true);
+#else
         wpm_layer_display_init();
         draw_bl_text(true);
+#endif
     } else {
 #ifdef RWL58_KEY_GUIDE_ENABLE
         rwl58_draw_key_guide(true);
@@ -338,7 +343,7 @@ void display_init_kb(void) {
     // Initialise the surface
     lcd = qp_st7789_make_spi_device(LCD_WIDTH, LCD_HEIGHT, VIK_CS, VIK_GPIO1, VIK_GPIO2, 4, 3);
     qp_init(lcd, get_display_rotation());
-    qp_set_viewport_offsets(surface, LCD_OFFSET_X, LCD_OFFSET_Y);
+    // The draw call supplies the LCD offsets. The RAM surface starts at (0, 0).
     surface = qp_make_rgb565_surface(LCD_WIDTH, LCD_HEIGHT, surface_buffer);
     qp_init(surface, QP_ROTATION_0);
     // Load fonts
@@ -409,10 +414,17 @@ void display_task_kb(void) {
         return;
     }
 
-    if (showing_status != should_show_status() || last_hsv.h != rgb_matrix_get_hue() || last_hsv.s != rgb_matrix_get_sat()) {
+    bool reset_page = showing_status != should_show_status();
+#ifndef RWL58_KEY_GUIDE_ENABLE
+    // Only stock pages use RGB colours. The RWL58 palette is independent.
+    if (last_hsv.h != rgb_matrix_get_hue() || last_hsv.s != rgb_matrix_get_sat()) {
         last_hsv.h = rgb_matrix_get_hue();
         last_hsv.s = rgb_matrix_get_sat();
-        ui_hsv      = last_hsv;
+        ui_hsv     = last_hsv;
+        reset_page = true;
+    }
+#endif
+    if (reset_page) {
         display_ui_init();
     }
 
@@ -420,9 +432,13 @@ void display_task_kb(void) {
         update_lcd_backlight();
     }
 
-    static uint32_t timer = 0;
-
     if (showing_status) {
+#ifdef RWL58_KEY_GUIDE_ENABLE
+        if (!reset_page && !rwl58_draw_dashboard(false)) {
+            return;
+        }
+#else
+        static uint32_t timer = 0;
         if (timer_elapsed(timer) > 100) {
             static uint32_t lastwpm = 0;
             static uint32_t currwpm = 0;
@@ -454,6 +470,7 @@ void display_task_kb(void) {
 			draw_bl_text(false);
 		}
 
+#endif
     } else {
 #ifdef RWL58_KEY_GUIDE_ENABLE
         rwl58_draw_key_guide(false);
@@ -471,5 +488,5 @@ void display_task_kb(void) {
 #endif
     }
 
-    qp_surface_draw(surface, lcd, 52, 40, false);
+    qp_surface_draw(surface, lcd, LCD_OFFSET_X, LCD_OFFSET_Y, false);
 }
