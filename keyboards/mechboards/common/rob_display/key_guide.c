@@ -67,10 +67,7 @@ static void draw_modifiers(uint8_t mods) {
 _Static_assert(MATRIX_ROWS == 10 && MATRIX_COLS == 6, "Expected Lily58 R2G matrix");
 static matrix_row_t seen[MATRIX_ROWS];
 
-void housekeeping_task_user(void) {
-    if (!is_keyboard_master()) {
-        return;
-    }
+void rwl58_key_guide_task(void) {
     for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
         seen[row] |= matrix_get_row(row);
     }

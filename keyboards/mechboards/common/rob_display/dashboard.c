@@ -116,8 +116,118 @@ static bool advance_chart(uint8_t speed) {
     return changed;
 }
 
+#ifndef SPLIT_TRANSPORT_MIRROR
+#    error "RWL58 session statistics require QMK matrix state synchronisation"
+#endif
+
+// Count rising edges on the debounced matrix, including mirrored remote rows.
+// No keycodes or text are recorded. Held switches count once.
+static uint32_t session_keys;
+
+void rwl58_dashboard_task(void) {
+    static matrix_row_t previous[MATRIX_ROWS];
+    const matrix_row_t mask = (1u << MATRIX_COLS) - 1u;
+
+    for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
+        const matrix_row_t current = matrix_get_row(row) & mask;
+        matrix_row_t       pressed = current & ~previous[row];
+        previous[row] = current;
+
+        while (pressed) {
+            if (session_keys != UINT32_MAX) {
+                ++session_keys;
+            }
+            pressed &= pressed - 1;
+        }
+    }
+}
+
+enum { STAT_PEAK, STAT_KEYS, STAT_UPTIME, STAT_COUNT };
+enum { STAT_PERIOD_MS = 8000 };
+
+static void format_key_count(char *out, uint32_t count) {
+    // Ten number plus up to three separators and a terminator.
+    char number[14];
+    snprintf(number, sizeof(number), "%lu", (unsigned long)count);
+    size_t len = strlen(number);
+    for (size_t i = 0; i < len; ++i) {
+        if (i && (len - i) % 3 == 0) {
+            *out++ = ',';
+        }
+        *out++ = number[i];
+    }
+    *out = '\0';
+}
+
+static bool paint_session_stats(bool force, uint8_t speed, uint32_t now) {
+    static uint8_t page, peak;
+    static uint32_t last_rotation, last_clock;
+    static uint64_t uptime_ms;
+    static char previous_value[16];
+
+    // Unsigned subtraction also handles the 32-bit timer rolling over.
+    uptime_ms += (uint32_t)(now - last_clock);
+    last_clock = now;
+    if (speed > peak) {
+        peak = speed;
+    }
+
+    bool page_changed = force;
+    if (force) {
+        page = STAT_PEAK;
+        last_rotation = now;
+    } else {
+        const uint32_t periods = (now - last_rotation) / STAT_PERIOD_MS;
+        if (periods) {
+            page = (page + periods % STAT_COUNT) % STAT_COUNT;
+            last_rotation += periods * STAT_PERIOD_MS;
+            page_changed = true;
+        }
+    }
+
+    const char *title;
+    char value[16];
+    switch (page) {
+        case STAT_KEYS:
+            title = "Keys";
+            format_key_count(value, session_keys);
+            break;
+        case STAT_UPTIME: {
+            title = "Uptime";
+            const uint32_t minutes = uptime_ms / 60000u;
+            const unsigned long hours = minutes / 60u;
+            if (hours >= 100) {
+                snprintf(value, sizeof(value), "%lud %02luh", hours / 24u, hours % 24u);
+            } else {
+                snprintf(value, sizeof(value), "%02lu:%02lu", hours, (unsigned long)(minutes % 60u));
+            }
+            break;
+        }
+        default:
+            title = "Peak WPM";
+            snprintf(value, sizeof(value), "%u", (unsigned)peak);
+            break;
+    }
+
+    if (!page_changed && strcmp(value, previous_value) == 0) {
+        return false;
+    }
+    if (page_changed) {
+        fill_box(4, 181, 127, 55, panel);
+        centred(67, 195, pixellari_18, title, muted, panel);
+        for (uint8_t i = 0; i < STAT_COUNT; ++i) {
+            fill_box(54 + 10 * i, 233, 7, 2, i == page ? aqua : muted);
+        }
+    }
+    fill_box(4, 205, 127, 27, panel);
+    painter_font_handle_t font = qp_textwidth(pixellari_24, value) <= 119 ? pixellari_24 : pixellari_18;
+    centred(67, 218, font, value, white, panel);
+    snprintf(previous_value, sizeof(previous_value), "%s", value);
+    return true;
+}
+
 bool rwl58_draw_dashboard(bool force) {
-    static uint8_t  previous_layer, previous_speed, peak;
+    static uint8_t  previous_layer, previous_speed;
     static uint32_t last_sample;
     if (!surface || !pixellari_18 || !pixellari_24) {
         return false;
@@ -130,8 +240,6 @@ bool rwl58_draw_dashboard(bool force) {
         centred(67, 106, pixellari_18, "WPM", aqua, black);
         fill_box(4, BASELINE, CHART_WIDTH, 1, aqua);
         memset(heights, 0, sizeof(heights));
-        fill_box(4, 181, 127, 55, panel);
-        centred(67, 195, pixellari_18, "Peak WPM", muted, panel);
     }
 
     if (force || layer != previous_layer) {
@@ -153,17 +261,8 @@ bool rwl58_draw_dashboard(bool force) {
         previous_speed = speed;
         changed = true;
     }
-    if (force || speed > peak) {
-        if (speed > peak) {
-            peak = speed;
-        }
-        char number[4];
-        snprintf(number, sizeof(number), "%u", (unsigned)peak);
-        fill_box(4, 206, 127, 27, panel);
-        centred(67, 219, pixellari_24, number, white, panel);
-        changed = true;
-    }
     const uint32_t now = timer_read32();
+    changed |= paint_session_stats(force, speed, now);
     if (force || now - last_sample >= SAMPLE_MS) {
         last_sample = now;
         changed |= advance_chart(speed);

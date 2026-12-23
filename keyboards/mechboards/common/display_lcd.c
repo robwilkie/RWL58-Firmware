@@ -370,6 +370,14 @@ __attribute__((weak)) bool display_task_user(void) {
 }
 
 #ifdef RWL58_KEY_GUIDE_ENABLE
+void housekeeping_task_user(void) {
+    if (is_keyboard_master()) {
+        rwl58_key_guide_task();
+    } else {
+        rwl58_dashboard_task();
+    }
+}
+
 static volatile bool lcd_wake_pending;
 
 // ChibiOS may call this from an interrupt. Leave PWM work to the LCD task.
