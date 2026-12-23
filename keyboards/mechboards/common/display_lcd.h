@@ -8,7 +8,6 @@
 
 extern painter_device_t      lcd;
 extern painter_device_t      surface;
-extern painter_font_handle_t pixellari_14;
 extern painter_font_handle_t pixellari_18;
 extern painter_font_handle_t pixellari_24;
 

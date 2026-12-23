@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <printf.h>
-#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
 #include "qp.h"
 #include "qp_font/pixellari18.qff.h"
 #include "qp_font/pixellari24.qff.h"
@@ -129,32 +130,6 @@ void draw_layers(void) {
     drawtext_layer(98, 45, 32, "4", 3);
 }
 
-void draw_os(bool init) {
-    if (init) {
-        drawtext_centered(surface, 0, 190, 135, pixellari_24, "OS");
-    }
-    char *os_name;
-    switch (detected_host_os()) {
-        case OS_MACOS:
-            os_name = "MacOS";
-            break;
-        case OS_IOS:
-            os_name = "Apple";
-            break;
-        case OS_WINDOWS:
-            os_name = "Windows";
-            break;
-        case OS_LINUX:
-            os_name = "Linux";
-            break;
-        default:
-            os_name = "Unsure";
-            break;
-    }
-    qp_rect(surface, 0, 220, LCD_WIDTH-1, 220+pixellari_18->line_height, 0, 0, 0, true);
-    drawtext_centered_recolor(surface, 0, 220, 135, pixellari_18, os_name, ui_hsv.h, ui_hsv.s, ui_hsv.v, 0, 0, 0);
-}
-
 void draw_wpm_text(void) {
     char buffer[64] = {0};
     snprintf(buffer, sizeof(buffer), "WPM:%d", get_current_wpm());
@@ -184,29 +159,11 @@ void wpm_chart_init(void) {
     wpm_chart.start = 0;
 }
 
-// void draw_wpm_chart(bool init) {
-//     if (init) {
-//         wpm_chart_init();
-//     }
-//     qp_rect(surface, 0, LCD_HEIGHT - WPM_CHART_HEIGHT - 10, LCD_WIDTH - 1, LCD_HEIGHT - 1 - 10, 0, 0, 0, true);
-//     for (uint8_t i = 0; i < WPM_CHART_WIDTH; i++) {
-//         uint8_t location     = (wpm_chart.start + i) % WPM_CHART_WIDTH;
-//         uint8_t scaled_value = scale8(WPM_CHART_HEIGHT, wpm_chart.values[location]);
-//         qp_line(surface, i, LCD_HEIGHT - 1 - 10, i, (LCD_HEIGHT - 1 - 10) - scaled_value, ui_hsv.h, ui_hsv.s, ui_hsv.v);
-//     }
-// }
-
-void draw_wpm_chart_2(bool init) {
-    if (init) {
-        wpm_chart_init();
-    }
-}
-
 void wpm_layer_display_init(void) {
     clear_display();
     draw_layers();
     draw_wpm_text();
-    draw_wpm_chart_2(true);
+    wpm_chart_init();
 }
 
 void draw_bar(uint8_t value, uint8_t max_value, uint8_t left, uint8_t top, uint8_t max_length, uint8_t height) {
@@ -230,11 +187,6 @@ void draw_rgb_text(bool init) {
     qp_rect(surface, LCD_WIDTH / 2, 110, LCD_WIDTH - 1, 110 + pixellari_18->line_height, 0, 0, 0, true);
     snprintf(buffer, sizeof(buffer), "%d", rgb_matrix_get_hue());
     drawtext_right_recolor(surface, 110, LCD_WIDTH, pixellari_18, buffer, ui_hsv.h, ui_hsv.s, ui_hsv.v, 0, 0, 0);
-    // snprintf(buffer, sizeof(buffer), "%d",rgb_matrix_get_sat());
-    // drawtext_right_recolor(surface, 130, LCD_WIDTH, pixellari_18, buffer, ui_hsv.h, ui_hsv.s, ui_hsv.v, 0, 0, 0);
-    // snprintf(buffer, sizeof(buffer), "%d",rgb_matrix_get_val());
-    // drawtext_right_recolor(surface, 150, LCD_WIDTH, pixellari_18, buffer, ui_hsv.h, ui_hsv.s, ui_hsv.v, 0, 0, 0);
-
     draw_bar(rgb_matrix_get_sat(), 255, 45, 130, LCD_WIDTH - 1 - 45, pixellari_18->line_height);
     draw_bar(rgb_matrix_get_val(), RGB_MATRIX_MAXIMUM_BRIGHTNESS, 45, 150, LCD_WIDTH - 1 - 45, pixellari_18->line_height);
 
@@ -300,17 +252,6 @@ uint32_t display_task_callback(uint32_t trigger_time, void *cb_arg) {
     }
 #endif
     return 100;
-}
-
-void display_test(void) {
-    qp_rect(surface, 0, 0, 134, 239, 255, 0, 255, true);
-    qp_rect(surface, 64, 0, 134, 239, 255, 0, 0, true);
-
-    // Draw 8px-wide rainbow filled rectangles down the left side of the display
-    for (int i = 0; i < 239; i += 8) {
-        qp_rect(surface, 0, i, 7, i + 7, i, 255, 255, true);
-        qp_rect(surface, 127, i, 134, i + 7, i, 255, 255, true);
-    }
 }
 
 __attribute__((weak)) bool display_init_user(void) {
@@ -459,7 +400,6 @@ void display_task_kb(void) {
                 draw_wpm_text();
             }
             wpm_chart_write_value(currwpm);
-            draw_wpm_chart_2(false);
         }
 
         static layer_state_t currlay = 0;
@@ -473,10 +413,10 @@ void display_task_kb(void) {
 
         static uint8_t last_bl_left = 0;
 
-		if (get_backlight_level() != last_bl_left) {
-			last_bl_left = get_backlight_level();
-			draw_bl_text(false);
-		}
+        if (get_backlight_level() != last_bl_left) {
+            last_bl_left = get_backlight_level();
+            draw_bl_text(false);
+        }
 
 #endif
     } else {
